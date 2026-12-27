@@ -31,8 +31,8 @@ Jenis kapal merupakan informasi dasar dalam pemantauan pelabuhan dan lalu lintas
 Kebutuhan: Python 3.13 dan [PDM](https://pdm-project.org).
 
 ```bash
-git clone https://github.com/diibul/ship-classification.git
-cd ship-classification
+git clone https://github.com/diibul/UAP-SEMESTER-7.git
+cd UAP-SEMESTER-7
 pdm install
 pdm run flask --app app.main run
 ```
