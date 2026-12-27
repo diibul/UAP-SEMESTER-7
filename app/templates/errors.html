@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Error analysis | Ship Type Classifier{% endblock %}
+{% block crumb %}Error analysis{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="eyebrow">Diagnostics</p>
+  <h1 class="page-title">Where the models go wrong, and how.</h1>
+  <p class="page-lead">Every figure here is computed from the model's prediction for each of the test images. Select a cell of the confusion matrix, a confusion pair, or a filter to inspect the images behind a number.</p>
+</header>
+
+<div id="analysis-status"></div>
+
+<div id="analysis" hidden>
+  <nav class="section-nav" aria-label="On this page">
+    <ul>
+      <li><a href="#sec-confusion">Confusion matrix</a></li>
+      <li><a href="#sec-classes">Per class</a></li>
+      <li><a href="#sec-agreement">Model agreement</a></li>
+      <li><a href="#sec-inspect">Inspect images</a></li>
+      <li><a href="#sec-investigate">To investigate</a></li>
+    </ul>
+  </nav>
+
+  <div class="toolbar">
+    <fieldset class="segmented" aria-label="Model under analysis" id="model-switch">
+      <label><input type="radio" name="analysis-model" value="mobilenet_v2" checked><span>MobileNetV2</span></label>
+      <label><input type="radio" name="analysis-model" value="resnet50"><span>ResNet50</span></label>
+    </fieldset>
+    <p class="toolbar-scope" id="scope-note"></p>
+  </div>
+
+  <section class="kpis" aria-label="Summary" id="kpis"></section>
+
+  <section class="section" id="sec-confusion" aria-labelledby="matrix-title">
+    <div class="analysis-grid">
+      <div>
+        <div class="section-head"><div><h2 class="section-title" id="matrix-title">Confusion matrix</h2>
+          <p class="section-note">Rows are the true class and columns the predicted class. Select a cell to list those images below.</p></div></div>
+        <div id="matrix"></div>
+      </div>
+      <div>
+        <div class="section-head"><div><h2 class="section-title">Most frequent confusions</h2>
+          <p class="section-note">True class predicted as another class, ranked by number of images.</p></div></div>
+        <ol class="rank" id="rank"></ol>
+        <div class="observed" id="observed"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="sec-classes" aria-labelledby="class-title">
+    <div class="analysis-grid">
+      <div>
+        <div class="section-head"><div><h2 class="section-title" id="class-title">Performance per class</h2>
+          <p class="section-note">Overall accuracy hides weak classes. The marked row has the lowest F1-score.</p></div></div>
+        <div class="table-wrap"><table class="data-table" id="class-table"></table></div>
+      </div>
+      <div>
+        <div class="section-head"><div><h2 class="section-title">Error rate by confidence</h2>
+          <p class="section-note">Share of predictions that were wrong within each confidence range. A model that knows when it is unsure shows high error rates on the left and low ones on the right.</p></div></div>
+        <div id="calibration"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="sec-agreement" aria-labelledby="agree-title">
+    <div class="section-head"><div><h2 class="section-title" id="agree-title">Do the two models fail on the same images?</h2>
+      <p class="section-note">Errors made by both models are more likely to come from hard images or doubtful labels than from the weaknesses of one model.</p></div></div>
+    <div id="agreement"></div>
+  </section>
+
+  <section class="section" id="sec-inspect" aria-labelledby="explorer-title">
+    <div class="section-head"><div><h2 class="section-title" id="explorer-title">Inspect the images</h2>
+      <p class="section-note">Thumbnails are available for every image that at least one model got wrong.</p></div>
+      <button class="btn btn--secondary btn--sm" type="button" id="export-btn"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</button>
+    </div>
+    <div class="explorer-filters">
+      <label class="field field--grow"><span>Search image file</span><input class="control" id="f-search" type="search" placeholder="Example: 1043.jpg" autocomplete="off"></label>
+      <label class="field"><span>True class</span><select class="control" id="f-true"></select></label>
+      <label class="field"><span>Predicted as</span><select class="control" id="f-pred"></select></label>
+      <label class="checkline"><input type="checkbox" id="f-errors" checked>Errors only</label>
+    </div>
+    <div class="explorer-meta"><span id="result-count" aria-live="polite"></span><div class="chips" id="chips"></div></div>
+    <div class="table-wrap"><table class="data-table" id="records"></table></div>
+    <div class="pager"><span id="page-info"></span><div class="pager-buttons"><button class="btn btn--secondary btn--sm" type="button" id="prev-btn">Previous</button><button class="btn btn--secondary btn--sm" type="button" id="next-btn">Next</button></div></div>
+  </section>
+
+  <section class="section" id="sec-investigate" aria-labelledby="hyp-title">
+    <div class="two-col">
+      <div>
+        <div class="section-head"><div><h2 class="section-title" id="hyp-title">To investigate</h2>
+          <p class="section-note">These are hypotheses, not findings. The data on this page does not prove any of them.</p></div></div>
+        <ul class="hypotheses">
+          <li>Cargo and Tankers may look alike in side views, or some labels may be doubtful. Check the Cargo to Tankers images above.</li>
+          <li>Images that both models misclassify with high confidence are the best candidates for a label review.</li>
+          <li>Some predictions may depend on the background. Grad-CAM on the Classify page can test this for any single image, but this page does not measure it.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="section-head"><div><h2 class="section-title">Definitions</h2></div></div>
+        <dl class="definitions">
+          <div><dt>Error</dt><dd>An image whose predicted class differs from its label.</dd></div>
+          <div><dt>Error rate</dt><dd>Errors divided by all test images.</dd></div>
+          <div><dt>Precision</dt><dd>Of the images predicted as a class, the share that truly belong to it.</dd></div>
+          <div><dt>Recall</dt><dd>Of the images that truly belong to a class, the share found.</dd></div>
+          <div><dt>F1-score</dt><dd>Harmonic mean of precision and recall.</dd></div>
+          <div><dt>Confidence</dt><dd>The probability the model gives to its own prediction.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog class="record-dialog" id="record-dialog" aria-labelledby="dialog-title">
+  <div class="dialog-head">
+    <div><h2 id="dialog-title">Image</h2><p id="dialog-sub"></p></div>
+    <button class="icon-btn" type="button" id="dialog-close" aria-label="Close"><svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body"><div id="dialog-image"></div><dl class="dialog-preds" id="dialog-preds"></dl></div>
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/errors.js') }}" defer></script>{% endblock %}

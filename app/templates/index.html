@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Classify | Ship Type Classifier{% endblock %}
+{% block crumb %}Classify{% endblock %}
+{% block content %}
+<section class="hero" aria-labelledby="page-title">
+  <header class="page-head">
+    <p class="eyebrow">Image classification</p>
+    <h1 class="page-title" id="page-title">Identify the type of a ship from a photo.</h1>
+    <p class="page-lead">Upload an image and two convolutional neural networks decide between Cargo, Military, Carrier, Cruise, and Tankers. Grad-CAM shows which part of the image drove each decision.</p>
+  </header>
+  <figure class="hero-photo">
+    <div class="hero-photo-frame">
+      <img src="{{ url_for('static', filename='img/editorial/cargo-ship-sunset.jpg') }}" alt="A container ship with a red hull sailing at sea at sunset" width="736" height="981" decoding="async" fetchpriority="high">
+    </div>
+    <figcaption>Editorial photograph. It is not a classification example.</figcaption>
+  </figure>
+</section>
+
+<div class="workspace">
+  <form class="stage" id="classifier-form" novalidate>
+    <div class="stage-view" id="stage-view">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="image-input" name="image" accept="image/jpeg,image/png,image/webp">
+        <span>
+          <svg fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-upload"/></svg>
+          <span class="dropzone-title">Drop a ship photo here</span>
+          <span class="dropzone-hint">or click to browse. JPEG, PNG, or WebP, up to 8&nbsp;MB.</span>
+        </span>
+      </label>
+      <div class="stage-preview" id="stage-preview" hidden>
+        <img id="preview-image" alt="Selected ship photo">
+        <p class="stage-file"><span id="file-name"></span><span id="file-size" class="num"></span></p>
+        <button class="btn btn--secondary btn--sm" type="button" id="replace-btn">Replace photo</button>
+      </div>
+    </div>
+
+    <div class="stage-controls">
+      <div class="stage-controls-row">
+        <span class="stage-label" id="model-label">Model</span>
+        <fieldset class="segmented segmented--dark" aria-labelledby="model-label">
+          <label><input type="radio" name="model" value="mobilenet_v2" checked><span>MobileNetV2</span></label>
+          <label><input type="radio" name="model" value="resnet50"><span>ResNet50</span></label>
+          <label><input type="radio" name="model" value="both"><span>Compare both</span></label>
+        </fieldset>
+      </div>
+      <div class="notice" id="form-message" role="alert" hidden>
+        <svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-alert"/></svg>
+        <div><p id="form-message-text"></p><p id="form-message-detail" hidden></p>
+          <div class="notice-actions"><button class="btn btn--secondary btn--sm" type="button" id="retry-btn" hidden>Try again</button></div>
+        </div>
+      </div>
+      <div class="stage-controls-row">
+        <p class="stage-file" id="model-hint">MobileNetV2 is the smaller and faster model.</p>
+        <div class="stage-actions">
+          <button class="btn btn--ghost" type="button" id="clear-btn" disabled>Clear</button>
+          <button class="btn btn--primary" type="submit" id="submit-btn" disabled>Classify</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <section class="readout" aria-labelledby="readout-title">
+    <h2 class="sr-only" id="readout-title">Result</h2>
+    <div id="results" aria-live="polite">
+      <div class="readout-intro" id="results-empty">
+        <p class="eyebrow">How it works</p>
+        <ol class="steps">
+          <li><div><strong>Upload a photo</strong><span>A side or three-quarter view of a single ship works best.</span></div></li>
+          <li><div><strong>Choose a model</strong><span>Run one model, or compare both on the same image.</span></div></li>
+          <li><div><strong>Read the evidence</strong><span>The verdict, the probability of every class, and a Grad-CAM heat map.</span></div></li>
+        </ol>
+        <div class="models-ref">
+          <p class="eyebrow">Models in this app</p>
+          <dl>
+            <div><dt>MobileNetV2</dt><dd>Test macro F1 {{ '%.3f'|format(data.test_metrics.mobilenet_v2.f1_macro) }}, {{ '%.1f'|format(data.efficiency.mobilenet_v2.float32_mb) }} MB</dd></div>
+            <div><dt>ResNet50</dt><dd>Test macro F1 {{ '%.3f'|format(data.test_metrics.resnet50.f1_macro) }}, {{ '%.1f'|format(data.efficiency.resnet50.dynamic_mb) }} MB</dd></div>
+          </dl>
+          <p class="section-note">Scores are measured on {{ data.dataset.split.test }} test images. <a href="{{ url_for('performance') }}">See the full comparison</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="evidence" id="evidence" aria-labelledby="evidence-title" hidden>
+  <div class="section-head">
+    <div>
+      <h2 class="section-title" id="evidence-title">Where the model looked</h2>
+      <p class="section-note">Warmer areas contributed more to the predicted class. Grad-CAM is a visual hint, not proof of how a model reasons. A heat map on the background instead of the ship is a warning sign.</p>
+    </div>
+  </div>
+  <div id="evidence-rows"></div>
+</section>
+
+<aside class="limits" aria-labelledby="limits-title">
+  <h2 id="limits-title">Limits</h2>
+  <p>The models only know five vessel types. A photo of anything else is still assigned to one of them, so check the confidence. Cargo and Tankers are the pair most often confused, which the <a href="{{ url_for('errors') }}">error analysis</a> quantifies.</p>
+</aside>
+
+<section class="section" aria-labelledby="guide-title">
+  <div class="section-head"><h2 class="section-title" id="guide-title">The five classes</h2></div>
+  <ol class="guide">
+    {% for item in classes %}
+    <li><span class="guide-index">{{ '%02d'|format(loop.index) }}</span><span class="guide-name">{{ item.name }}</span><span class="guide-text">{{ item.text }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/classifier.js') }}" defer></script>{% endblock %}

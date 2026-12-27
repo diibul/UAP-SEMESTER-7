@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} | Ship Type Classifier{% endblock %}
+{% block crumb %}Error{% endblock %}
+{% block content %}
+<div class="error-page">
+  <p class="error-code num">{{ code }}</p>
+  <h1 class="page-title">{{ title }}</h1>
+  <p class="page-lead">{{ message }}</p>
+  <div><a class="btn btn--dark" href="{{ url_for('index') }}">Back to the classifier</a></div>
+</div>
+{% endblock %}

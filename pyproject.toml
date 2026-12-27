@@ -3,9 +3,9 @@ name = "ship-classification"
 version = "0.1.0"
 description = "Default template for PDM package"
 authors = [
-    {name = "Muhammad Iqbal Fadel", email = "m.iqbalfadel2005@gmail.com"},
+    {name = "Muhammad Iqbal Fadel"},
 ]
-dependencies = ["flask>=3.1.3", "numpy>=2.5.5", "pillow>=13.0.0"]
+dependencies = ["flask>=3.1.3", "numpy>=2.5.5", "pillow>=13.0.0", "ai-edge-litert>=2.5.0", "gunicorn>=27.0.1"]
 requires-python = "==3.13.*"
 readme = "README.md"
 license = "MIT"

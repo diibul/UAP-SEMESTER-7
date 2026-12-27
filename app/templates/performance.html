@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Performance | Ship Type Classifier{% endblock %}
+{% block crumb %}Performance{% endblock %}
+{% macro f(value, digits=4) %}{{ ('%.' ~ digits ~ 'f')|format(value) }}{% endmacro %}
+{% block content %}
+{% set mn = data.test_metrics.mobilenet_v2 %}
+{% set rn = data.test_metrics.resnet50 %}
+{% set emn = data.efficiency.mobilenet_v2 %}
+{% set ern = data.efficiency.resnet50 %}
+
+<header class="page-head">
+  <p class="eyebrow">Model comparison</p>
+  <h1 class="page-title">Two models, one test set, compared honestly.</h1>
+  <p class="page-lead">MobileNetV2 and ResNet50 were trained with the same data split and the same tuning budget. The test set of {{ data.dataset.split.test }} images was used once, after the models were selected on validation data.</p>
+</header>
+
+<nav class="section-nav" aria-label="On this page">
+  <ul>
+    <li><a href="#sec-metrics">Test metrics</a></li>
+    <li><a href="#sec-classes">Per-class F1</a></li>
+    <li><a href="#sec-tuning">Tuning</a></li>
+    <li><a href="#sec-deployment">Deployment</a></li>
+    <li><a href="#sec-method">Method</a></li>
+    <li><a href="#sec-gradcam">Grad-CAM</a></li>
+    <li><a href="#sec-findings">Findings</a></li>
+  </ul>
+</nav>
+
+<section class="band" aria-label="Headline results">
+  <div class="band-col">
+    <div class="band-model"><strong>MobileNetV2</strong><span>{{ data.models.mobilenet_v2.deployed }} in the app</span></div>
+    <p class="band-score num">{{ f(mn.f1_macro) }}<small>Macro F1 on the test set</small></p>
+    <dl class="band-facts">
+      <div><dt>Accuracy</dt><dd>{{ f(mn.accuracy) }}</dd></div>
+      <div><dt>File size</dt><dd>{{ '%.1f'|format(emn.float32_mb) }} MB</dd></div>
+      <div><dt>CPU time</dt><dd>{{ '%.1f'|format(emn.float32_ms) }} ms</dd></div>
+    </dl>
+  </div>
+  <div class="band-col">
+    <div class="band-model"><strong>ResNet50</strong><span>{{ data.models.resnet50.deployed }} in the app</span></div>
+    <p class="band-score num">{{ f(rn.f1_macro) }}<small>Macro F1 on the test set</small></p>
+    <dl class="band-facts">
+      <div><dt>Accuracy</dt><dd>{{ f(rn.accuracy) }}</dd></div>
+      <div><dt>File size</dt><dd>{{ '%.1f'|format(ern.dynamic_mb) }} MB</dd></div>
+      <div><dt>CPU time</dt><dd>{{ '%.1f'|format(ern.dynamic_ms) }} ms</dd></div>
+    </dl>
+  </div>
+  <p class="band-foot">Scores come from the Keras models. The size and time are for the TensorFlow Lite files used by this app, measured on a Colab CPU. A different server will give different timings.</p>
+</section>
+
+<section class="section" id="sec-metrics" aria-labelledby="metrics-title">
+  <div class="section-head">
+    <div><h2 class="section-title" id="metrics-title">Test metrics</h2>
+    <p class="section-note">Macro metrics average the five classes equally, so small classes count as much as Cargo. Weighted F1 weights each class by its number of images.</p></div>
+  </div>
+  <div class="table-wrap table-wrap--narrow">
+    <table class="data-table">
+      <thead><tr><th scope="col">Metric</th><th scope="col" class="num">MobileNetV2</th><th scope="col" class="num">ResNet50</th><th scope="col" class="num">Difference</th></tr></thead>
+      <tbody>
+        {% for key, label in [('accuracy','Accuracy'),('precision_macro','Precision (macro)'),('recall_macro','Recall (macro)'),('f1_macro','F1-score (macro)'),('f1_weighted','F1-score (weighted)')] %}
+        <tr><th scope="row" class="row-head">{{ label }}</th>
+          <td class="num">{{ f(mn[key]) }}</td><td class="num">{{ f(rn[key]) }}</td>
+          <td class="num muted">{{ '%+.1f'|format((mn[key] - rn[key]) * 100) }} pts</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="section-note mt-3">Difference is MobileNetV2 minus ResNet50, in percentage points. On {{ data.dataset.split.test }} images, one image changes accuracy by about 0.1 points.</p>
+</section>
+
+<section class="section" id="sec-classes" aria-labelledby="class-title">
+  <div class="section-head">
+    <div><h2 class="section-title" id="class-title">F1-score per class</h2>
+    <p class="section-note">Tankers is the weakest class for both models. Military is the easiest to recognise.</p></div>
+    <div class="legend"><span><i></i>MobileNetV2</span><span><i class="is-resnet"></i>ResNet50</span></div>
+  </div>
+  <div class="hbars">
+    {% for row in data.per_class.mobilenet_v2 %}
+    {% set other = data.per_class.resnet50[loop.index0] %}
+    <div class="hbar-group">
+      <b>{{ row.class }}<span class="hbar-sub">{{ row.support }} images</span></b>
+      <div class="hbar-lines">
+        <div class="hbar" data-model="mobilenet_v2"><span class="hbar-track"><span class="hbar-fill" style="width: {{ row.f1 * 100 }}%"></span></span><span class="hbar-value">{{ f(row.f1, 3) }}</span></div>
+        <div class="hbar" data-model="resnet50"><span class="hbar-track"><span class="hbar-fill" style="width: {{ other.f1 * 100 }}%"></span></span><span class="hbar-value">{{ f(other.f1, 3) }}</span></div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section" id="sec-tuning" aria-labelledby="tuning-title">
+  <div class="section-head">
+    <div><h2 class="section-title" id="tuning-title">Training and tuning</h2>
+    <p class="section-note">Every experiment starts again from ImageNet weights. Each changes one setting of the baseline, and the winner is chosen by validation macro F1, never by the test set.</p></div>
+  </div>
+  <div class="two-col">
+    <ul class="findings">
+      <li><div><strong>Stage 1, frozen base.</strong> Only the new classification layer is trained (Adam, learning rate 1e-3, up to 8 epochs).</div></li>
+      <li><div><strong>Stage 2, fine-tuning.</strong> The last 30 or 60 layers of the base are unfrozen and trained with a small learning rate. BatchNorm layers stay frozen.</div></li>
+      <li><div><strong>Early stopping.</strong> Training stops when validation loss stops improving, and the best epoch is restored.</div></li>
+    </ul>
+    <dl class="facts">
+      <div><dt>MobileNetV2 selected</dt><dd>{{ data.models.mobilenet_v2.selected }}</dd></div>
+      <div><dt>ResNet50 selected</dt><dd>{{ data.models.resnet50.selected }}</dd></div>
+      <div><dt>Selection metric</dt><dd>Validation macro F1</dd></div>
+      <div><dt>Class imbalance</dt><dd>Class weights, train split only</dd></div>
+    </dl>
+  </div>
+
+  <div class="table-wrap mt-6">
+    <table class="data-table">
+      <thead><tr><th scope="col">Model and experiment</th><th scope="col" class="num">Dropout</th><th scope="col" class="num">Layers unfrozen</th><th scope="col" class="num">Learning rate</th><th scope="col" class="num">Val. accuracy</th><th scope="col">Val. macro F1</th></tr></thead>
+      <tbody>
+        {% for e in data.experiments %}
+        <tr {% if e.best %}data-marked="true"{% endif %}>
+          <td>{{ e.model }}<span class="sub">{{ e.name }}{% if e.best %}, selected{% endif %}</span></td>
+          <td class="num">{{ '%.1f'|format(e.dropout) }}</td><td class="num">{{ e.layers }}</td><td class="num">{{ e.lr }}</td>
+          <td class="num">{{ f(e.accuracy) }}</td>
+          <td><div class="cell-bar"><span>{{ f(e.f1) }}</span><span class="mini-track"><span class="mini-fill {% if e.best %}is-accent{% endif %}" style="width: {{ ((e.f1 - 0.8) / 0.2 * 100)|round(1) }}%"></span></span></div></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="section-note mt-3">The small bars start at 0.80 so that the differences are visible. Orange marks the selected experiment of each model.</p>
+
+  <div class="mt-7">
+    <div class="chart-toolbar">
+      <div><h3 class="section-title section-title--sm">Training curves</h3><p class="section-note">The final model is the epoch with the lowest validation loss, not the last epoch.</p></div>
+      <div class="toolbar-group">
+        <fieldset class="segmented" aria-label="Model"><label><input type="radio" name="curve-model" value="mobilenet_v2" checked><span>MobileNetV2</span></label><label><input type="radio" name="curve-model" value="resnet50"><span>ResNet50</span></label></fieldset>
+        <fieldset class="segmented" aria-label="Metric"><label><input type="radio" name="curve-metric" value="accuracy" checked><span>Accuracy</span></label><label><input type="radio" name="curve-metric" value="loss"><span>Loss</span></label></fieldset>
+      </div>
+    </div>
+    {% if history %}
+    <div class="legend mb-3"><span><i></i>Train</span><span><i class="is-accent"></i>Validation</span></div>
+    <p class="section-note mb-3" id="curve-note"></p>
+    <div class="chart" id="training-chart" tabindex="0" role="group" aria-label="Training curves. Use the left and right arrow keys to inspect each epoch."></div>
+    <details class="chart-table"><summary>View the values as a table</summary><div class="table-wrap" id="training-table"></div></details>
+    <script type="application/json" id="history-data">{{ history|tojson }}</script>
+    {% else %}
+    <div class="empty"><strong>Training history is not available</strong>Copy training_history.json from notebook 04 into app/data to show the curves.</div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section" id="sec-deployment" aria-labelledby="deploy-title">
+  <div class="section-head">
+    <div><h2 class="section-title" id="deploy-title">Deployment efficiency</h2>
+    <p class="section-note">Dynamic range quantization stores weights as 8-bit integers. It shrinks ResNet50 by a factor of four with no loss of test accuracy, but it does not make it faster on this CPU.</p></div>
+  </div>
+  <div class="table-wrap table-wrap--narrow">
+    <table class="data-table">
+      <thead><tr><th scope="col">Measure</th><th scope="col" class="num">MobileNetV2</th><th scope="col" class="num">ResNet50</th></tr></thead>
+      <tbody>
+        <tr><td>Parameters</td><td class="num">{{ '{:,}'.format(emn.parameters) }}</td><td class="num">{{ '{:,}'.format(ern.parameters) }}</td></tr>
+        <tr><td>Keras file</td><td class="num">{{ '%.1f'|format(emn.keras_mb) }} MB</td><td class="num">{{ '%.1f'|format(ern.keras_mb) }} MB</td></tr>
+        <tr><td>TensorFlow Lite, float32</td><td class="num">{{ '%.1f'|format(emn.float32_mb) }} MB, {{ '%.1f'|format(emn.float32_ms) }} ms</td><td class="num">{{ '%.1f'|format(ern.float32_mb) }} MB, {{ '%.1f'|format(ern.float32_ms) }} ms</td></tr>
+        <tr><td>TensorFlow Lite, dynamic range</td><td class="num">{{ '%.1f'|format(emn.dynamic_mb) }} MB, {{ '%.1f'|format(emn.dynamic_ms) }} ms</td><td class="num">{{ '%.1f'|format(ern.dynamic_mb) }} MB, {{ '%.1f'|format(ern.dynamic_ms) }} ms</td></tr>
+        <tr><td>Keras prediction time, CPU</td><td class="num">{{ '%.0f'|format(emn.keras_ms) }} ms</td><td class="num">{{ '%.0f'|format(ern.keras_ms) }} ms</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table-wrap table-wrap--narrow mt-6">
+    <table class="data-table">
+      <caption class="sr-only">TensorFlow Lite verification on the test set</caption>
+      <thead><tr><th scope="col">TensorFlow Lite file</th><th scope="col" class="num">Accuracy</th><th scope="col" class="num">Macro F1</th><th scope="col" class="num">Same prediction as Keras</th></tr></thead>
+      <tbody>
+        {% for t in data.tflite %}
+        <tr><td>{{ t.model }}<span class="sub">{{ t.variant }}</span></td><td class="num">{{ f(t.accuracy) }}</td><td class="num">{{ f(t.f1_macro) }}</td><td class="num">{{ '%.1f'|format(t.agreement * 100) }}%</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="section-note mt-3">Peak memory with both models loaded was {{ data.memory_mb.float32 }} MB for float32 files and {{ data.memory_mb.dynamic }} MB for dynamic range files, before Flask is counted.</p>
+</section>
+
+<section class="section" id="sec-method" aria-labelledby="data-title">
+  <div class="section-head"><div><h2 class="section-title" id="data-title">Data and method</h2></div></div>
+  <div class="two-col">
+    <dl class="facts">
+      <div><dt>Dataset</dt><dd><a href="{{ data.dataset.url }}" rel="noopener">{{ data.dataset.name }}</a></dd></div>
+      <div><dt>Labeled images</dt><dd>{{ '{:,}'.format(data.dataset.labeled_images) }}</dd></div>
+      <div><dt>After removing duplicates</dt><dd>{{ '{:,}'.format(data.dataset.after_cleaning) }}</dd></div>
+      <div><dt>Train, validation, test</dt><dd>{{ '{:,}'.format(data.dataset.split.train) }}, {{ data.dataset.split.val }}, {{ data.dataset.split.test }}</dd></div>
+      <div><dt>Input size</dt><dd>224 by 224 pixels</dd></div>
+      <div><dt>Augmentation (train only)</dt><dd>Flip, rotation, zoom, contrast</dd></div>
+    </dl>
+    <div>
+      <p class="subhead mb-3">Class distribution and weight</p>
+      <div class="hbars">
+        {% set max_count = data.dataset.classes|map(attribute='count')|max %}
+        {% for c in data.dataset.classes %}
+        <div class="hbar-group hbar-group--narrow">
+          <b>{{ c.name }}</b>
+          <div class="hbar hbar--wide"><span class="hbar-track"><span class="hbar-fill" style="width: {{ (c.count / max_count * 100)|round(1) }}%"></span></span><span class="hbar-value">{{ '{:,}'.format(c.count) }}, w {{ '%.2f'|format(c.weight) }}</span></div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="section-note mt-3">Counts are before duplicate removal. The weight w multiplies the loss of that class during training.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="sec-gradcam" aria-labelledby="cam-title">
+  <div class="section-head"><div><h2 class="section-title" id="cam-title">Grad-CAM on the test set</h2>
+    <p class="section-note">One correctly classified test image per class, shown for both models. The number is the model's confidence.</p></div></div>
+  <figure class="figure-frame"><img src="{{ url_for('static', filename='img/gradcam_examples.png') }}" alt="Grad-CAM heat maps for one test image per class, for MobileNetV2 and ResNet50" loading="lazy" width="1030" height="1690">
+    <figcaption>The Military example shows the heat concentrated on a building behind the ship, so some predictions rely on context.</figcaption></figure>
+</section>
+
+<section class="section" id="sec-findings" aria-labelledby="findings-title">
+  <div class="section-head"><h2 class="section-title" id="findings-title">What the numbers say</h2></div>
+  <ol class="findings">{% for line in data.findings %}<li><div>{{ line }}</div></li>{% endfor %}</ol>
+</section>
+{% endblock %}
+{% block scripts %}{% if history %}<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script><script src="{{ url_for('static', filename='js/performance.js') }}" defer></script>{% endif %}{% endblock %}
